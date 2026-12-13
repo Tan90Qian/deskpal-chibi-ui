@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { MemberItem, PanelState, PresenceView, UnclassifiedItem } from "../bridge";
 import { resolveCharacter, useChibiStore } from "../chibi";
 import { ChibiPicker, type PickerTarget } from "../components/ChibiPicker";
@@ -366,9 +366,38 @@ function MyStatus({
 }
 
 function Pending({ pending, source }: { pending: NonNullable<PanelState["me"]["pending"]>; source: string | null }) {
-  const left = useCountdown(pending.remainingMs);
+  const totalMs = Math.max(0, pending.totalSeconds * 1000);
+  const targetKey = `${pending.view.tone}|${pending.view.headline}|${totalMs}`;
+  const animRef = useRef<{
+    id: number;
+    pending: NonNullable<PanelState["me"]["pending"]>;
+    key: string;
+    totalMs: number;
+    elapsedMs: number;
+    deadline: number;
+  } | null>(null);
+  const prev = animRef.current;
+  if (!prev || prev.pending !== pending) {
+    const now = Date.now();
+    const clamped = Math.min(totalMs, Math.max(0, pending.remainingMs));
+    const needsReset = !prev || prev.key !== targetKey || Math.abs(clamped - (prev.deadline - now)) > 500;
+    if (needsReset) {
+      animRef.current = {
+        id: (prev?.id ?? 0) + 1,
+        pending,
+        key: targetKey,
+        totalMs,
+        elapsedMs: totalMs - clamped,
+        deadline: now + clamped,
+      };
+    } else {
+      animRef.current = { ...prev, pending };
+    }
+  }
+  const anim = animRef.current!;
+  const left = useCountdown(pending.remainingMs, anim.id);
   const seconds = Math.ceil(left / 1000);
-  const progress = Math.min(1, Math.max(0, 1 - left / (pending.totalSeconds * 1000)));
+  const finished = anim.totalMs <= 0 || anim.elapsedMs >= anim.totalMs;
   const why = [source, t("pending.why", { seconds: pending.totalSeconds })].filter(Boolean).join("\n");
   return (
     <HoverTip text={pending.full ? `${pending.full}\n\n${why}` : why} class={`pending tv-${pending.view.tone}`}>
@@ -391,7 +420,18 @@ function Pending({ pending, source }: { pending: NonNullable<PanelState["me"]["p
         <span class="pending-state">{pending.view.headline}</span>
       </span>
       <span class="progress" aria-hidden="true">
+<<<<<<< chibi-ui
         <span style={{ width: `${Math.max(8, progress * 100)}%` }} />
+=======
+        <span
+          key={anim.id}
+          style={
+            finished
+              ? { animation: "none", transform: "scaleX(1)" }
+              : { animationDuration: `${anim.totalMs}ms`, animationDelay: `-${anim.elapsedMs}ms` }
+          }
+        />
+>>>>>>> upstream-deskpal
       </span>
     </HoverTip>
   );
