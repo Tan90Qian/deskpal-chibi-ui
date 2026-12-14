@@ -31,10 +31,18 @@ export function App({ bridge }: { bridge: Bridge }) {
   const askedSharing = useRef(false);
   const shownWhatsNew = useRef(false);
   const closing = useRef(false);
+<<<<<<< chibi-ui
   const contentRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     contentRef.current?.scrollTo(0, 0);
+=======
+  const content = useRef<HTMLElement>(null);
+
+  // 五页共用一个滚动容器，换页时回到顶部，否则新页面停在上一页滚到的位置。
+  useEffect(() => {
+    content.current?.scrollTo({ top: 0 });
+>>>>>>> upstream-deskpal
   }, [tab]);
 
   const performClose = (action: Exclude<CloseAction, "ask">) => {
@@ -164,6 +172,7 @@ export function App({ bridge }: { bridge: Bridge }) {
                   </svg>
                 )}
               </button>
+<<<<<<< chibi-ui
             }
           >
             {state && <RoomSwitcher state={state} onManage={() => setTab("room")} />}
@@ -171,6 +180,14 @@ export function App({ bridge }: { bridge: Bridge }) {
         </div>
         <div class="body game-body" inert={dialogOpen}>
           <main class="content game-content" ref={contentRef}>
+=======
+            ))}
+            {state && (
+              <span class={state.connection.connected ? "rail-conn ok" : "rail-conn"} title={state.connection.text} role="status" aria-label={state.connection.text} />
+            )}
+          </nav>
+          <main class="content" ref={content}>
+>>>>>>> upstream-deskpal
             {!state ? (
               <p class="loading">{t("common.loading")}</p>
             ) : (
