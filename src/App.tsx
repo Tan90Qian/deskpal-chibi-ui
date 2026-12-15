@@ -4,6 +4,7 @@ import { HostContext, useHost, useHostServices } from "./host";
 import { RoomPage } from "./pages/RoomPage";
 import { RulesPage } from "./pages/RulesPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SignupInvitesPage } from "./pages/SignupInvitesPage";
 import { StatsPage, type StatsTarget } from "./pages/StatsPage";
 import { StatusPage } from "./pages/StatusPage";
 import { setLocale, t, type MessageKey } from "./i18n";
@@ -11,15 +12,17 @@ import { askSharing } from "./sharing";
 import { applyTheme } from "./theme";
 import { Flyout, Icon, RoomBadge, TitleBar, type IconName } from "./ui";
 
-const tabs: { id: Tab; name: MessageKey; icon: IconName }[] = [
+/** title：悬停提示和读屏名称，导航放不下全称时用；不写则和 name 相同。 */
+const allTabs: { id: Tab; name: MessageKey; icon: IconName; title?: MessageKey }[] = [
   { id: "status", name: "tab.status", icon: "home" },
   { id: "stats", name: "tab.stats", icon: "chart" },
   { id: "room", name: "tab.room", icon: "group" },
   { id: "rules", name: "tab.rules", icon: "filter" },
+  { id: "signupInvites", name: "tab.signupInvites", icon: "invite", title: "signup.title" },
   { id: "settings", name: "tab.settings", icon: "settings" },
 ];
 
-type Tab = "status" | "stats" | "room" | "rules" | "settings";
+type Tab = "status" | "stats" | "room" | "rules" | "signupInvites" | "settings";
 
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<PanelState | null>(null);
@@ -31,10 +34,26 @@ export function App({ bridge }: { bridge: Bridge }) {
   const askedSharing = useRef(false);
   const shownWhatsNew = useRef(false);
   const closing = useRef(false);
+<<<<<<< chibi-ui
   const contentRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     contentRef.current?.scrollTo(0, 0);
+=======
+  const content = useRef<HTMLElement>(null);
+
+  // 「邀请码」页只给管理员、且服务器要求注册邀请码时显示。
+  const tabs = allTabs.filter((x) => x.id !== "signupInvites" || state?.signupInvites);
+
+  // 正在看「邀请码」页时这一项不再显示（重新登录后），回到首页。
+  useEffect(() => {
+    if (tab === "signupInvites" && state && !state.signupInvites) setTab("status");
+  }, [tab, state?.signupInvites]);
+
+  // 各页共用一个滚动容器，换页时回到顶部，否则新页面停在上一页滚到的位置。
+  useEffect(() => {
+    content.current?.scrollTo({ top: 0 });
+>>>>>>> upstream-deskpal
   }, [tab]);
 
   const performClose = (action: Exclude<CloseAction, "ask">) => {
@@ -147,11 +166,23 @@ export function App({ bridge }: { bridge: Bridge }) {
             onClose={() => void closePanel()}
             extra={
               <button
+<<<<<<< chibi-ui
                 type="button"
                 class="caption theme-toggle"
                 title={isDark ? "切换到奶油手账（浅色）" : "切换到星夜档案（深色）"}
                 aria-label={isDark ? "切换到浅色主题" : "切换到深色主题"}
                 onClick={(e) => toggleSkinTheme(e)}
+=======
+                key={item.id}
+                class="rail-item"
+                aria-current={tab === item.id ? "page" : undefined}
+                title={t(item.title ?? item.name)}
+                aria-label={item.title && t(item.title)}
+                onClick={() => {
+                  if (item.id === "stats") setStatsTarget(null);
+                  setTab(item.id);
+                }}
+>>>>>>> upstream-deskpal
               >
                 {isDark ? (
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -164,6 +195,7 @@ export function App({ bridge }: { bridge: Bridge }) {
                   </svg>
                 )}
               </button>
+<<<<<<< chibi-ui
             }
           >
             {state && <RoomSwitcher state={state} onManage={() => setTab("room")} />}
@@ -171,6 +203,14 @@ export function App({ bridge }: { bridge: Bridge }) {
         </div>
         <div class="body game-body" inert={dialogOpen}>
           <main class="content game-content" ref={contentRef}>
+=======
+            ))}
+            {state && (
+              <span class={state.connection.connected ? "rail-conn ok" : "rail-conn"} title={state.connection.text} role="status" aria-label={state.connection.text} />
+            )}
+          </nav>
+          <main class="content" ref={content}>
+>>>>>>> upstream-deskpal
             {!state ? (
               <p class="loading">{t("common.loading")}</p>
             ) : (
@@ -194,6 +234,7 @@ export function App({ bridge }: { bridge: Bridge }) {
                   {tab === "stats" && <StatsPage state={state} target={statsTarget} onTarget={setStatsTarget} />}
                   {tab === "room" && <RoomPage state={state} />}
                   {tab === "rules" && <RulesPage state={state} />}
+                  {tab === "signupInvites" && state.signupInvites && <SignupInvitesPage />}
                   {tab === "settings" && <SettingsPage state={state} />}
                 </div>
               </>

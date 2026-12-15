@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
-import type { CloseAction, Language, PanelState, PluginCapability, PluginNote, PluginsView, PluginView, SignupInviteItem } from "../bridge";
+import { useRef, useState } from "preact/hooks";
+import type { CloseAction, Language, PanelState, PluginCapability, PluginNote, PluginsView, PluginView } from "../bridge";
 import { useHost } from "../host";
 import { hasMessage, t, type MessageKey } from "../i18n";
 import { isLinux } from "../platform";
@@ -16,7 +16,7 @@ function openIssuePage() {
 }
 
 export function SettingsPage({ state }: { state: PanelState }) {
-  const { run, ask } = useHost();
+  const { run, ask, toast } = useHost();
   const s = state.settings;
   const [pressed, setPressed] = useState(false);
   const seen = useRef(false);
@@ -46,12 +46,52 @@ export function SettingsPage({ state }: { state: PanelState }) {
     if (a.ok && a.text !== state.me.displayName) await run({ type: "me.rename", name: a.text }, t("common.renamed"));
   };
 
+  const changePassword = async () => {
+    const title = t("settings.passwordTitle");
+    const current = await ask({
+      title,
+      message: t("settings.passwordCurrentMessage"),
+      input: { password: true, placeholder: t("settings.passwordCurrent"), minLength: 1 },
+      okText: t("sync.next"),
+    });
+    if (!current.ok) return;
+    const next = await ask({
+      title,
+      message: t("settings.passwordNewMessage"),
+      input: { password: true, placeholder: t("settings.passwordNew"), minLength: 8 },
+      okText: t("sync.next"),
+    });
+    if (!next.ok) return;
+    const again = await ask({
+      title: t("settings.passwordConfirmTitle"),
+      message: t("settings.passwordConfirmMessage"),
+      input: { password: true, placeholder: t("settings.passwordNew"), minLength: 1 },
+      okText: t("common.save"),
+    });
+    if (!again.ok) return;
+    if (again.text !== next.text) {
+      toast(t("settings.passwordMismatch"), true);
+      return;
+    }
+    await run({ type: "me.changePassword", current: current.text, next: next.text }, t("settings.passwordChanged"));
+  };
+
+  const deleteAccount = async () => {
+    const answer = await ask({
+      title: t("settings.deleteAccount"),
+      message: t("settings.deleteAccountMessage"),
+      input: { password: true, placeholder: t("login.password"), minLength: 1 },
+      okText: t("settings.deleteAccountOk"),
+      danger: true,
+    });
+    if (answer.ok) await run({ type: "me.deleteAccount", password: answer.text });
+  };
+
   const logout = async () => {
     const answer = await ask({
       title: t("settings.logout"),
       message: t("settings.logoutMessage"),
       okText: t("settings.logout"),
-      danger: true,
     });
     if (answer.ok) await run({ type: "auth.logout" });
   };
@@ -86,9 +126,28 @@ export function SettingsPage({ state }: { state: PanelState }) {
             </p>
             <p class="sub">{s.userName}</p>
           </div>
-          <button class="subtle danger" onClick={logout}>
+          <button onClick={logout}>
             {t("settings.logout")}
           </button>
+        </div>
+        <div class="card flush">
+          <SettingRow
+            title={t("settings.server")}
+            hint={t("settings.serverHint")}
+            description={
+              <span class="sub server-address selectable" title={s.server}>
+                {s.serverShown}
+              </span>
+            }
+          />
+          <SettingRow title={t("settings.password")}>
+            <button onClick={changePassword}>{t("settings.passwordChange")}</button>
+          </SettingRow>
+          <SettingRow title={t("settings.deleteAccount")}>
+            <button class="subtle danger" onClick={deleteAccount}>
+              {t("settings.deleteAccountOk")}
+            </button>
+          </SettingRow>
         </div>
       </Section>
       <Section title={t("settings.general")}>
@@ -191,7 +250,6 @@ export function SettingsPage({ state }: { state: PanelState }) {
         </div>
       </Section>
 
-      {s.isAdmin && <SignupInvites />}
     </>
   );
 }
@@ -489,77 +547,6 @@ function PersonalData({ personal }: { personal: PanelState["settings"]["personal
           <button onClick={() => void transfer("personal.import")}>{t("usage.import")}</button>
         </SettingRow>
       </div>
-    </Section>
-  );
-}
-
-/** 只有管理员能看到。列表不在 PanelState 里，打开设置页时向宿主要一次，生成和作废后用返回的新列表。 */
-function SignupInvites() {
-  const { run, ask } = useHost();
-  const [items, setItems] = useState<SignupInviteItem[] | null>(null);
-
-  useEffect(() => {
-    void run({ type: "signupInvites.list" }).then((r) => r.ok && setItems(r.data as SignupInviteItem[]));
-  }, []);
-
-  const create = async () => {
-    const r = await run({ type: "signupInvites.create" });
-    const data = r.data as { code: string; message: string; items: SignupInviteItem[] } | undefined;
-    if (!r.ok || !data) return;
-    setItems(data.items);
-    await ask({ title: t("signup.createdTitle"), highlight: data.code, message: data.message, okText: t("common.gotIt"), cancelText: null });
-  };
-
-  const revoke = async (code: string) => {
-    const a = await ask({ title: t("signup.revokeTitle"), message: t("signup.revokeMessage", { code }), okText: t("signup.revoke"), danger: true });
-    if (!a.ok) return;
-    const r = await run({ type: "signupInvites.revoke", code }, t("signup.revoked"));
-    if (r.ok) setItems(r.data as SignupInviteItem[]);
-  };
-
-  return (
-    <Section
-      title={t("signup.title")}
-      aside={
-        <div class="section-actions">
-          <button onClick={create}>
-            <Icon name="add" />
-            {t("signup.create")}
-          </button>
-        </div>
-      }
-    >
-      {items && items.length === 0 && (
-        <p class="infobar">
-          <Icon name="info" />
-          {t("signup.empty")}
-        </p>
-      )}
-      {items && items.length > 0 && (
-        <ul class="card flush list-card">
-          {items.map((i) => (
-            <li key={i.code} class={i.used ? "card-row used" : "card-row"}>
-              <span class="kind-tile" aria-hidden="true">
-                <Icon name="link" />
-              </span>
-              <div class="row-main">
-                <p class="row-title invite-code selectable">{i.code}</p>
-                <p class="sub">{i.text}</p>
-              </div>
-              {!i.used && (
-                <>
-                  <button class="icon-button" title={t("signup.copy")} aria-label={t("signup.copyName", { code: i.code })} onClick={() => run({ type: "signupInvites.copy", code: i.code }, t("signup.copied"))}>
-                    <Icon name="copy" />
-                  </button>
-                  <button class="subtle danger" aria-label={t("signup.revokeName", { code: i.code })} onClick={() => revoke(i.code)}>
-                    {t("signup.revoke")}
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </Section>
   );
 }

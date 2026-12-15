@@ -2,9 +2,9 @@
   "upstreamRepo": "HuLuShiLei/DeskPal",
   "upstreamBranch": "main",
   "upstreamWebPath": "src/DeskPal.Client/web",
-  "upstreamCommit": "dc114208c1c8f284687029f1b34ae58f4b480679",
-  "upstreamWebCommit": "dc114208c1c8f284687029f1b34ae58f4b480679",
-  "upstreamTag": "v0.1.6-dev.4",
-  "compatibleDeskPalVersion": "0.1.6-dev.4",
+  "upstreamCommit": "a5b64d34708ebac0a3e130f090d82a74564ebb50",
+  "upstreamWebCommit": "54ac3f0b4ff179df408de657f6f8cee8d6059674",
+  "upstreamTag": "v0.1.6-dev.11",
+  "compatibleDeskPalVersion": "0.1.6-dev.11",
   "skinRevision": 1
 }
