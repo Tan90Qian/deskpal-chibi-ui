@@ -2,6 +2,55 @@ import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Bridge, ClientKind, PresenceView, Tone } from "./bridge";
 import { t } from "./i18n";
+<<<<<<< chibi-ui
+=======
+import { isWindows } from "./platform";
+
+// Segoe Fluent Icons（Windows 11）/ Segoe MDL2 Assets（Windows 10）里的字形。
+const glyphs = {
+  people: "\uE716",
+  group: "\uE902",
+  home: "\uE80F",
+  settings: "\uE713",
+  minimize: "\uE921",
+  close: "\uE8BB",
+  chevronDown: "\uE70D",
+  chevronUp: "\uE70E",
+  add: "\uE710",
+  edit: "\uE70F",
+  delete: "\uE74D",
+  link: "\uE71B",
+  tag: "\uE8EC",
+  undo: "\uE7A7",
+  accept: "\uE8FB",
+  info: "\uE946",
+  warning: "\uE7BA",
+  ring: "\uEA8F",
+  refresh: "\uE72C",
+  timer: "\uE916",
+  forward: "\uE72A",
+  back: "\uE72B",
+  chart: "\uE9D2",
+  hide: "\uED1A",
+  search: "\uE721",
+  pin: "\uE718",
+  pinned: "\uE841",
+  more: "\uE712",
+  block: "\uE8F8",
+  remove: "\uE738",
+  app: "\uECAA",
+  globe: "\uE774",
+  text: "\uE8D2",
+  check: "\uE73E",
+  copy: "\uE8C8",
+  filter: "\uE71C",
+  invite: "\uE8FA",
+  openInNew: "\uE8A7",
+  puzzle: "\uEA86",
+} as const;
+
+export type IconName = keyof typeof glyphs;
+>>>>>>> upstream-deskpal
 
 /** 圆：圆心 (x, y)，半径 r。 */
 const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
@@ -49,6 +98,7 @@ const paths = {
   check: "M3 8.5l3 3 7-7",
   copy: "M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3",
   filter: "M2.5 3h11L9.3 8v4.6l-2.6 1.4V8z",
+  invite: `${person(6, 5)}M12.5 4.2v4.6M10.2 6.5h4.6`,
   openInNew: "M9 2.5h4.5V7M13.5 2.5 8 8M11.5 9.5v4h-9v-9h4",
   puzzle: "M2.5 5.5h3a1.5 1.5 0 1 1 3 0h3v3a1.5 1.5 0 1 1 0 3v2h-9z",
 } as const;

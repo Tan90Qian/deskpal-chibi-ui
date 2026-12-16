@@ -141,6 +141,8 @@ export interface PanelState {
     userId: string;
     /** 这台电脑的客户端。 */
     client: ClientKind | null;
+    /** 暂停分享且已进入房间时：房间成员看到的是什么（「房间成员看到「暂离」」）；其余为 null。 */
+    seenAs: string | null;
   };
   rooms: RoomItem[];
   selectedRoomId: string | null;
@@ -174,16 +176,21 @@ export interface PanelState {
     closeAction: CloseAction;
     /** system 跟随 Windows 显示语言，zh-CN / en 固定。 */
     language: Language;
-    /** 服务器把这个账号列为管理员，设置页显示注册邀请码。 */
+    /** 服务器把这个账号列为管理员，设置页「账号」显示「管理员」标记。 */
     isAdmin: boolean;
     /** 无操作超过这么多分钟后显示暂离。 */
     idleMinutes: number;
     /** 新状态保持这么多秒不变后才同步给房间成员；0 立即同步。只影响推送，不影响使用统计。 */
     switchDelaySeconds: number;
     /** 个人数据（个人分类、不记录标题、偏好设置）除本机外还保存在哪里。同步到账号和同步文件夹只能开启一种。 */
-    personal: { accountSync: boolean; folder: string | null; folderUnavailable: boolean } | null;
+    /** pending：开启同步到账号时尚未上传的修改（宿主写好的整句，例如「3 项修改尚未上传，连接服务器后自动上传」），没有时为 null。 */
+    personal: { accountSync: boolean; folder: string | null; folderUnavailable: boolean; pending?: string | null } | null;
     /** 插件列表（像 mod 列表一样有先后）：当前窗口、网站、暂离、锁屏、媒体各取最上面一个开启的插件提供的。 */
     plugins?: PluginsView | null;
+    /** 当前账号所在的服务器（规范化后的完整地址），只读；悬停显示。 */
+    server: string;
+    /** 同一地址的显示形式：去掉 https://，http:// 和路径前缀保留。 */
+    serverShown: string;
   };
   myRules: MyRuleItem[];
   /** 不记录标题：命中时房间、首页和使用统计都不显示标题。 */
@@ -202,6 +209,17 @@ export interface PanelState {
   } | null;
   /** 文案实际使用的语言。宿主推送的文字已经是这个语言，页面自己的文字跟着切换。 */
   locale: "zh-CN" | "en";
+  /** 左侧导航显示「邀请码」页：管理员，且服务器要求注册邀请码（上次登录或启动时的状态）。 */
+  signupInvites: boolean;
+  /**
+   * 未登录（不登录使用，代码里叫本机模式）：不连接服务器。房间页换成登录说明卡片，设置页「账号」换成未登录卡片，
+   * 只属于账号的入口隐藏；connection 不用来显示提示条和状态点。
+   */
+  local: boolean;
+  /** 用过「不登录使用」后第一次登录此账号：并入询问的正文（宿主算好数量和账号名称），页面在其他对话框之前弹一次。其他时候为 null。 */
+  localMerge: string | null;
+  /** 宿主还在统计本机记录、并入询问可能随后出现：页面先不弹其他对话框，等它变为 false。 */
+  localMergeCounting: boolean;
 }
 
 export type Language = "system" | "zh-CN" | "en";
@@ -318,7 +336,15 @@ export type HostMessage =
   | { type: "state"; state: PanelState }
   | { type: "result"; id: number; ok: boolean; error: string | null; data?: unknown }
   | { type: "dialog"; id: number; kind: DialogKind; message: string }
-  | { type: "login"; userName: string; notice?: string | null }
+  | {
+      type: "login";
+      userName: string;
+      notice?: string | null;
+      /** 已保存的服务器地址（完整，带协议），展开输入框时填入；全新安装为空，页面直接显示输入框。 */
+      server: string;
+      /** 收起一行显示的形式：去掉 https://。 */
+      serverShown: string;
+    }
   | CardMessage;
 
 export type Command =
@@ -368,6 +394,8 @@ export type Command =
   | { type: "rules.set"; kind: RuleKind; pattern: string; name: string | null; category: string; keyword?: string | null }
   | { type: "rules.delete"; kind: RuleKind; pattern: string }
   | { type: "me.rename"; name: string }
+  | { type: "me.changePassword"; current: string; next: string }
+  | { type: "me.deleteAccount"; password: string }
   | { type: "settings.shareUsage"; enabled: boolean }
   | { type: "settings.autoStart"; enabled: boolean }
   | { type: "settings.topmost"; enabled: boolean }
@@ -386,15 +414,31 @@ export type Command =
   | { type: "plugins.action"; id: string; action: string }
   | { type: "plugins.refresh" }
   | { type: "plugins.openFolder" }
-  | { type: "auth.login"; userName: string; password: string }
-  | { type: "signupInvites.list" }
+  /** serverUrl：展开了服务器地址输入框时提交框里的值；不带时用已保存的地址。 */
+  | { type: "auth.login"; userName: string; password: string; serverUrl?: string }
+  | { type: "signupInvites.list"; status: SignupInviteStatus }
   | { type: "signupInvites.create" }
   | { type: "signupInvites.copy"; code: string }
   | { type: "signupInvites.revoke"; code: string }
-  | { type: "auth.register"; userName: string; password: string; displayName: string; signupCode: string }
-  | { type: "auth.logout" };
+  | { type: "auth.register"; userName: string; password: string; displayName: string; signupCode: string; serverUrl?: string }
+  | { type: "auth.logout" }
+  /** 登录页「不登录使用」：进入未登录的面板，不校验、不提交表单内容。 */
+  | { type: "auth.useLocal" }
+  /** 未登录时设置页、房间页的「登录」：宿主关闭面板、重新打开登录页，登录成功前仍是未登录。 */
+  | { type: "auth.signIn" }
+  /** 并入询问的回答：并入（失败时 error 为要显示的原因，下次登录再问）；不并入或按 Esc，此账号不再问。 */
+  | { type: "localData.merge" }
+  | { type: "localData.skipMerge" }
+  /** 登录页：这个地址（不传则用已保存的）是否要求注册邀请码，data 为 { requireSignupInvite }；不保存地址。 */
+  | { type: "server.info"; serverUrl?: string };
 
 /** 注册邀请码列表的一行。text 是宿主按语言生成的「生成时间」或「谁在什么时候用它注册」。 */
+/** 注册邀请码页的筛选。 */
+export type SignupInviteStatus = "unused" | "used";
+
+/** signupInvites.* 失败时 data.reason：disabled 服务器已关闭注册邀请码，notAdmin 已不是管理员，used 作废时码刚被用掉。 */
+export type SignupInviteFailure = "disabled" | "notAdmin" | "used";
+
 export interface SignupInviteItem {
   code: string;
   used: boolean;
@@ -503,6 +547,9 @@ export async function createBridge(): Promise<Bridge> {
     );
   }
 
-  const { createMockTransport } = await import("./mock/mockHost");
-  return new Bridge(createMockTransport(new URLSearchParams(location.search)), true);
+  if (import.meta.env.DEV) {
+    const { createMockTransport } = await import("./mock/mockHost");
+    return new Bridge(createMockTransport(new URLSearchParams(location.search)), true);
+  }
+  throw new Error("DeskPal host unavailable");
 }
