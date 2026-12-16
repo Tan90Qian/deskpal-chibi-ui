@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { MemberItem, PanelState, PresenceView, UnclassifiedItem } from "../bridge";
 import { resolveCharacter, useChibiStore } from "../chibi";
 import { ChibiPicker, type PickerTarget } from "../components/ChibiPicker";
@@ -40,6 +40,7 @@ export function StatusPage({ state, onViewStats }: { state: PanelState; onViewSt
 
   return (
     <>
+<<<<<<< chibi-ui
       <HomeStage
         state={state}
         onPickCharacter={setPickerTarget}
@@ -65,6 +66,11 @@ export function StatusPage({ state, onViewStats }: { state: PanelState; onViewSt
         />
       </div>
 
+=======
+      <MyStatus state={state} />
+      {/* 未登录时没有房间成员，登录说明只在房间页出现一次。 */}
+      {!state.local && (
+>>>>>>> upstream-deskpal
       <Section
         title={
           <span class="roster-head-title">
@@ -99,7 +105,11 @@ export function StatusPage({ state, onViewStats }: { state: PanelState; onViewSt
           />
         )}
       </Section>
+<<<<<<< chibi-ui
 
+=======
+      )}
+>>>>>>> upstream-deskpal
       {state.unclassified.length > 0 && <Unclassified state={state} />}
 
       {pickerTarget && <ChibiPicker target={pickerTarget} onClose={() => setPickerTarget(null)} />}
@@ -358,17 +368,84 @@ function MyStatus({
                 </label>
               </div>
             </div>
+<<<<<<< chibi-ui
           </div>
         </div>
+=======
+            <HoverTip text={[me.full, !me.pending && me.source].filter(Boolean).join("\n\n") || null} class="me-presence">
+              <p class={`me-headline tv-${me.view.tone}`}>
+                <span class="status-dot" aria-hidden="true" />
+                <span>{me.view.headline}</span>
+              </p>
+              {me.seenAs ? (
+                <div class="presence-detail">
+                  <p class="presence-note">{me.seenAs}</p>
+                </div>
+              ) : (
+                <PresenceDetail view={me.view} tip={false} />
+              )}
+            </HoverTip>
+          </div>
+        </div>
+        <div class="toolbar">
+          {!me.paused && (
+            <button class="icon-button" title={t("status.correct")} aria-label={t("status.correct")} onClick={correct}>
+              <Icon name="tag" />
+            </button>
+          )}
+          {!me.paused && correction.personal && (
+            <button class="icon-button" title={t("status.reset")} aria-label={t("status.reset")} onClick={reset}>
+              <Icon name="undo" />
+            </button>
+          )}
+          <span class="spacer" />
+          {/* 暂停分享只影响房间成员看到什么，未登录时不显示。 */}
+          {!state.local && (
+            <label class="inline-switch">
+              {t("status.pause")}
+              <Switch checked={me.paused} label={t("status.pause")} onChange={(v) => run({ type: "presence.pause", paused: v })} />
+            </label>
+          )}
+        </div>
+>>>>>>> upstream-deskpal
       </div>
     </Section>
   );
 }
 
 function Pending({ pending, source }: { pending: NonNullable<PanelState["me"]["pending"]>; source: string | null }) {
-  const left = useCountdown(pending.remainingMs);
+  const totalMs = Math.max(0, pending.totalSeconds * 1000);
+  const targetKey = `${pending.view.tone}|${pending.view.headline}|${totalMs}`;
+  const animRef = useRef<{
+    id: number;
+    pending: NonNullable<PanelState["me"]["pending"]>;
+    key: string;
+    totalMs: number;
+    elapsedMs: number;
+    deadline: number;
+  } | null>(null);
+  const prev = animRef.current;
+  if (!prev || prev.pending !== pending) {
+    const now = Date.now();
+    const clamped = Math.min(totalMs, Math.max(0, pending.remainingMs));
+    const needsReset = !prev || prev.key !== targetKey || Math.abs(clamped - (prev.deadline - now)) > 500;
+    if (needsReset) {
+      animRef.current = {
+        id: (prev?.id ?? 0) + 1,
+        pending,
+        key: targetKey,
+        totalMs,
+        elapsedMs: totalMs - clamped,
+        deadline: now + clamped,
+      };
+    } else {
+      animRef.current = { ...prev, pending };
+    }
+  }
+  const anim = animRef.current!;
+  const left = useCountdown(pending.remainingMs, anim.id);
   const seconds = Math.ceil(left / 1000);
-  const progress = Math.min(1, Math.max(0, 1 - left / (pending.totalSeconds * 1000)));
+  const finished = anim.totalMs <= 0 || anim.elapsedMs >= anim.totalMs;
   const why = [source, t("pending.why", { seconds: pending.totalSeconds })].filter(Boolean).join("\n");
   return (
     <HoverTip text={pending.full ? `${pending.full}\n\n${why}` : why} class={`pending tv-${pending.view.tone}`}>
@@ -391,7 +468,18 @@ function Pending({ pending, source }: { pending: NonNullable<PanelState["me"]["p
         <span class="pending-state">{pending.view.headline}</span>
       </span>
       <span class="progress" aria-hidden="true">
+<<<<<<< chibi-ui
         <span style={{ width: `${Math.max(8, progress * 100)}%` }} />
+=======
+        <span
+          key={anim.id}
+          style={
+            finished
+              ? { animation: "none", transform: "scaleX(1)" }
+              : { animationDuration: `${anim.totalMs}ms`, animationDelay: `-${anim.elapsedMs}ms` }
+          }
+        />
+>>>>>>> upstream-deskpal
       </span>
     </HoverTip>
   );

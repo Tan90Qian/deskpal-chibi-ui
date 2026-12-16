@@ -57,6 +57,8 @@ export function StatsPage({ state, target, onTarget }: { state: PanelState; targ
   const onHours = canPick ? (h: number[]) => setPick({ scope, hours: h }) : undefined;
 
   useEffect(() => {
+    if (detail) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const query = async () => {
       const id = ++latest.current;
       setLoading(true);
@@ -64,17 +66,21 @@ export function StatsPage({ state, target, onTarget }: { state: PanelState; targ
       if (id !== latest.current) return;
       setLoading(false);
       if (result.ok) {
-        setView(result.data as StatsView);
+        const next = result.data as StatsView;
+        setView(next);
+        clearInterval(timer);
+        if (userId === null && !next.canNext) timer = setInterval(() => void query(), 60_000);
         setError(null);
       } else {
         setError(result.error ?? t("stats.loadFailed"));
       }
     };
     void query();
-    // 看自己的今天时，每分钟刷新一次。
-    const timer = userId === null ? setInterval(() => void query(), 60_000) : undefined;
-    return () => clearInterval(timer);
-  }, [scale, rankBy, filter, date, userId, revision, hoursKey]);
+    return () => {
+      latest.current++;
+      clearInterval(timer);
+    };
+  }, [detail, scale, rankBy, filter, date, userId, revision, hoursKey]);
 
   useEffect(() => {
     if (!detail) {
@@ -82,6 +88,7 @@ export function StatsPage({ state, target, onTarget }: { state: PanelState; targ
       setAppError(null);
       return;
     }
+    let timer: ReturnType<typeof setInterval> | undefined;
     const query = async () => {
       const id = ++latestApp.current;
       setAppLoading(true);
@@ -89,15 +96,20 @@ export function StatsPage({ state, target, onTarget }: { state: PanelState; targ
       if (id !== latestApp.current) return;
       setAppLoading(false);
       if (result.ok) {
-        setAppView(result.data as StatsAppView);
+        const next = result.data as StatsAppView;
+        setAppView(next);
+        clearInterval(timer);
+        if (!next.canNext) timer = setInterval(() => void query(), 60_000);
         setAppError(null);
       } else {
         setAppError(result.error ?? t("stats.loadFailed"));
       }
     };
     void query();
-    const timer = setInterval(() => void query(), 60_000);
-    return () => clearInterval(timer);
+    return () => {
+      latestApp.current++;
+      clearInterval(timer);
+    };
   }, [detail, scale, date, revision]);
 
   const nav = detail ? appView : view;
@@ -230,7 +242,7 @@ export function StatsPage({ state, target, onTarget }: { state: PanelState; targ
           </>
         )}
       </Section>
-      {!target && state.usage && <UsageSettings usage={state.usage} />}
+      {!target && state.usage && <UsageSettings usage={state.usage} local={state.local} />}
     </>
   );
 }
@@ -381,7 +393,8 @@ function AppDetail({ view, busy, onBack, onPick, onReclassify, onTitle }: {
   );
 }
 
-function UsageSettings({ usage }: { usage: NonNullable<PanelState["usage"]> }) {
+/** local：未登录，没有查看记录和同步到服务器，说明和清除确认换成未登录的写法。 */
+function UsageSettings({ usage, local }: { usage: NonNullable<PanelState["usage"]>; local: boolean }) {
   const { ask, run, toast } = useHost();
   const sync = usage.sync;
   const synced = sync?.enabled ?? false;
@@ -486,7 +499,7 @@ function UsageSettings({ usage }: { usage: NonNullable<PanelState["usage"]> }) {
     }
     const answer = await ask({
       title: t("usage.clearTitle"),
-      message: t("usage.clearMessage"),
+      message: t(local ? "usage.clearMessageLocal" : "usage.clearMessage"),
       okText: t("usage.clear"),
       danger: true,
     });
@@ -496,9 +509,11 @@ function UsageSettings({ usage }: { usage: NonNullable<PanelState["usage"]> }) {
   return (
     <Section title={t("usage.title")}>
       <div class="card flush">
-        <p class="card-note">{t(synced ? "usage.noteSynced" : folderOn ? "usage.noteFolder" : "usage.note")}</p>
-        <SettingRow title={t("usage.viewers")} description={usage.viewers.length === 0 ? t("usage.noViewers") : undefined} />
-        {usage.viewers.length > 0 && (
+        <p class="card-note">
+          {t(local ? (folderOn ? "usage.noteLocalFolder" : "usage.noteLocal") : synced ? "usage.noteSynced" : folderOn ? "usage.noteFolder" : "usage.note")}
+        </p>
+        {!local && <SettingRow title={t("usage.viewers")} description={usage.viewers.length === 0 ? t("usage.noViewers") : undefined} />}
+        {!local && usage.viewers.length > 0 && (
           <ul class="stats-viewers">
             {usage.viewers.map((v, i) => (
               <li key={i}>
